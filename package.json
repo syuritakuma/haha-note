@@ -1,0 +1,20 @@
+{
+  "name": "haha-note",
+  "version": "1.0.0",
+  "private": true,
+  "description": "母の資産・相続、通院、お薬、年間の予定をまとめる管理用アプリ（PWA）",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/build.mjs --watch",
+    "test": "node --test \"tests/*.test.js\""
+  },
+  "dependencies": {
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10",
+    "tailwindcss": "3.4.17"
+  }
+}

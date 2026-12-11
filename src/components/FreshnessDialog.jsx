@@ -1,0 +1,40 @@
+import { IcUpload } from "../icons.jsx";
+import { exportedLabel } from "../lib/freshness.js";
+
+/* 見るだけの端末でアプリを開いたときに出す案内です。
+   アプリからはドライブに新しいファイルがあるかを確かめられないため、
+   今表示しているデータの日付を見せて、新しいファイルがあれば読み込んでもらいます。 */
+export default function FreshnessDialog({ exportedAt, today, onImportFile, onClose }) {
+  const label = exportedLabel(exportedAt, today);
+  const handleFile = (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (file) onImportFile(file);
+  };
+  return (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-6" role="alertdialog" aria-modal="true">
+      <div className="w-full max-w-sm bg-white rounded-3xl p-7 shadow-2xl">
+        <h3 className="text-lg font-extrabold text-gray-900 mb-2">新しいデータはありませんか？</h3>
+        <p className="text-sm text-gray-600 font-medium leading-relaxed">
+          {label ? (
+            <>
+              今表示しているのは、<b className="text-gray-900">{label}</b>に書き出したデータです。
+            </>
+          ) : (
+            "今表示しているデータが、いつ書き出したものかは分かりません。"
+          )}
+        </p>
+        <p className="text-sm text-gray-600 font-medium leading-relaxed mt-2 mb-7">
+          ドライブの「母のノート（家族共有）」フォルダを開き、ファイル名の日付がこれより新しいファイルがあれば読み込んでください。
+        </p>
+        <label className="w-full bg-gray-900 active:bg-gray-700 text-white font-bold py-3.5 rounded-2xl shadow-lg flex items-center justify-center gap-2 cursor-pointer">
+          <IcUpload size={19} /> 新しいファイルを読み込む
+          <input type="file" onChange={handleFile} className="hidden" />
+        </label>
+        <button onClick={onClose} className="w-full mt-3 bg-white border border-gray-200 text-gray-600 font-bold py-3.5 rounded-2xl active:bg-gray-100">
+          このまま見る
+        </button>
+      </div>
+    </div>
+  );
+}
