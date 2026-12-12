@@ -7,6 +7,7 @@ import { annualInYear, doneKey, eventsInRange, medRunOut, nextVisit, occurrenceD
 import { diaryOn, medDone, monthStats, updateDiary } from "../src/lib/diary.js";
 import { isDesktop, isEditorDevice } from "../src/lib/device.js";
 import { exportedLabel } from "../src/lib/freshness.js";
+import { calendarEvent, calendarLink, fromCalendar, nextAnnualDate, parseTime } from "../src/lib/gcal.js";
 import { COLLECTIONS } from "../src/lib/schema.js";
 import { backupFile, emptyData, normalize, parseBackup, removeItem, upsertItem } from "../src/lib/storage.js";
 import { FIXTURE } from "./fixture.js";
@@ -237,4 +238,53 @@ test("いつ書き出したデータかの表示", () => {
   assert.equal(exportedLabel(at, "2026-12-11"), "12月8日（3日前）");
   assert.equal(exportedLabel(undefined, "2026-12-11"), null);
   assert.equal(exportedLabel("こわれた日付", "2026-12-11"), null);
+});
+
+test("Googleカレンダーに追加：時刻の読み取り", () => {
+  assert.deepEqual(parseTime("9:30"), [9, 30]);
+  assert.deepEqual(parseTime("１４：０５"), [14, 5]);
+  assert.deepEqual(parseTime("10時"), [10, 0]);
+  assert.equal(parseTime(""), null);
+  assert.equal(parseTime("午前中"), null);
+});
+
+test("Googleカレンダーに追加：通院は時刻があれば1時間の枠、なければ終日", () => {
+  const hospitals = [{ id: "h1", name: "テスト病院", dept: "内科", address: "架空市1-2-3", phone: "000-0000-0000" }];
+  const ev = calendarEvent("visits", { date: "2027-01-13", time: "9:30", hospitalId: "h1", title: "再診" }, { hospitals, today: "2026-12-12" });
+  assert.equal(ev.title, "母：通院（テスト病院 内科） 再診");
+  assert.equal(ev.dates, "20270113T093000/20270113T103000");
+  assert.equal(ev.location, "架空市1-2-3");
+  assert.match(ev.details, /000-0000-0000/);
+  const allDay = calendarEvent("visits", { date: "2027-01-13" }, { hospitals, today: "2026-12-12" });
+  assert.equal(allDay.dates, "20270113/20270114");
+  assert.equal(calendarEvent("visits", { date: "" }, { hospitals, today: "2026-12-12" }), null);
+});
+
+test("Googleカレンダーに追加：年間の予定は次の日から毎年くり返す", () => {
+  const item = { title: "固定資産税", months: "4,7,12,2", day: "末" };
+  assert.equal(nextAnnualDate(item, "2026-12-12"), "2026-12-31");
+  assert.equal(nextAnnualDate(item, "2027-01-01"), "2027-02-28");
+  const ev = calendarEvent("annual", item, { today: "2026-12-12" });
+  assert.equal(ev.recur, "RRULE:FREQ=YEARLY;BYMONTH=2,4,7,12;BYMONTHDAY=-1");
+  const url = new URL(calendarLink("annual", item, { today: "2026-12-12" }));
+  assert.equal(url.hostname, "calendar.google.com");
+  assert.equal(url.searchParams.get("action"), "TEMPLATE");
+  assert.equal(url.searchParams.get("text"), "母：固定資産税");
+  assert.equal(url.searchParams.get("dates"), "20261231/20270101");
+});
+
+test("Googleカレンダーに追加：お薬はなくなる日、やることは期限の日", () => {
+  const med = calendarEvent("meds", { name: "テスト薬", prescribedOn: "2026-12-01", days: 30 }, { today: "2026-12-12" });
+  assert.equal(med.dates, "20261230/20261231");
+  assert.equal(calendarEvent("meds", { name: "テスト薬" }, { today: "2026-12-12" }), null);
+  const todo = calendarEvent("todos", { title: "書類を出す", due: "2026-12-25" }, { today: "2026-12-12" });
+  assert.equal(todo.title, "母：書類を出す");
+  assert.equal(todo.dates, "20261225/20261226");
+  assert.equal(calendarLink("todos", { title: "期限なし", due: "" }, { today: "2026-12-12" }), null);
+});
+
+test("Googleカレンダーから取り込んだ予定は見分けられる", () => {
+  assert.equal(fromCalendar({ id: "cal_abc" }), true);
+  assert.equal(fromCalendar({ id: "vis1", note: "再診です。（Googleカレンダー「Home」より）" }), true);
+  assert.equal(fromCalendar({ id: "vis1", note: "再診です。" }), false);
 });

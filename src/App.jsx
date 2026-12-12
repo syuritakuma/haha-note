@@ -286,6 +286,7 @@ export default function App() {
             collection={sheet.collection}
             item={sheet.item}
             hospitals={data.hospitals}
+            today={today}
             onSave={READ_ONLY ? null : save}
             onDelete={READ_ONLY ? null : askDelete}
             onClose={() => setSheet(null)}

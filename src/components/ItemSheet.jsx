@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { IcTrash } from "../icons.jsx";
+import { IcCalendar, IcTrash } from "../icons.jsx";
+import { CALENDAR_COLLECTIONS, calendarLink, fromCalendar } from "../lib/gcal.js";
 import { COLLECTIONS } from "../lib/schema.js";
 import { BTN_CANCEL, BTN_PRIMARY, INPUT_CLS, LABEL_CLS } from "../ui.js";
 import Modal from "./Modal.jsx";
@@ -7,7 +8,7 @@ import Modal from "./Modal.jsx";
 /* どの一覧でも使える、追加・編集の画面です。
    lib/schema.js に書いた項目の表を見て、入力欄を自動で並べます。
    item に id があれば編集、なければ新しい追加として扱います。 */
-export default function ItemSheet({ collection, item, hospitals, onSave, onDelete, onClose }) {
+export default function ItemSheet({ collection, item, hospitals, today, onSave, onDelete, onClose }) {
   const def = COLLECTIONS[collection];
   const isNew = !item.id;
   // 保存先が渡されていないときは、見るだけの画面にします
@@ -62,6 +63,7 @@ export default function ItemSheet({ collection, item, hospitals, onSave, onDelet
             </button>
           </div>
         )}
+        {CALENDAR_COLLECTIONS.includes(collection) && <CalendarButton collection={collection} form={form} hospitals={hospitals} today={today} />}
         {!isNew && onDelete && (
           <button
             type="button"
@@ -73,6 +75,35 @@ export default function ItemSheet({ collection, item, hospitals, onSave, onDelet
         )}
       </form>
     </Modal>
+  );
+}
+
+/* 入力中の内容で、Google カレンダーの予定の作成画面を開くボタンです。
+   カレンダーから取り込んだ予定は、二重に入らないようにボタンを出しません。 */
+function CalendarButton({ collection, form, hospitals, today }) {
+  if (fromCalendar(form)) {
+    return (
+      <p className="text-xs text-gray-400 text-center leading-relaxed">
+        この予定は Google カレンダーから取り込んだものなので、すでにカレンダーに入っています。
+      </p>
+    );
+  }
+  const href = calendarLink(collection, form, { hospitals, today });
+  if (!href) {
+    return <p className="text-xs text-gray-400 text-center leading-relaxed">日付を入れると、Google カレンダーに追加できます。</p>;
+  }
+  return (
+    <div>
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="w-full py-3.5 rounded-2xl border border-blue-200 bg-blue-50 text-blue-700 font-bold text-sm active:bg-blue-100 flex items-center justify-center gap-2"
+      >
+        <IcCalendar size={17} /> Googleカレンダーに追加
+      </a>
+      <p className="text-xs text-gray-400 mt-1.5 leading-relaxed text-center">Google カレンダーの画面が開きます。そこで「保存」を押すと追加されます。</p>
+    </div>
   );
 }
 
