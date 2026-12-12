@@ -21,7 +21,7 @@ export default function WelcomeScreen({ onImportFile, onStartEmpty, readOnly }) 
         <p className="text-sm text-gray-600 font-medium leading-relaxed mt-3">読み込んだデータは、この端末の中だけに保存され、どこにも送られません。</p>
         {readOnly && (
           <p className="text-sm text-amber-800 font-bold leading-relaxed mt-3 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3">
-            この端末では内容を見ることだけができます。書きかえはiPhoneで行います。
+            この端末では内容を見ることだけができます。書きかえはiPhoneやパソコンで行います。
           </p>
         )}
 
@@ -38,6 +38,11 @@ export default function WelcomeScreen({ onImportFile, onStartEmpty, readOnly }) 
           <p>
             <b className="text-gray-700">Androidの場合：</b>
             ボタンを押して、左上のメニュー（三本線）から「ドライブ」を選びます。「共有アイテム」の中に「母のノート（家族共有）」フォルダがあります。ドライブが出てこないときは、ドライブのアプリでファイルを「ダウンロード」してから、「ダウンロード」の中から選びます。
+          </p>
+          <p>
+            <b className="text-gray-700">パソコン（Windows・Mac）の場合：</b>
+            先にブラウザで drive.google.com
+            を開き、「母のノート（家族共有）」フォルダのいちばん新しいファイルを右クリックして「ダウンロード」します。そのあとボタンを押し、「ダウンロード」フォルダから選びます。
           </p>
         </div>
 

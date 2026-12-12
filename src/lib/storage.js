@@ -62,9 +62,9 @@ export function clearData() {
 }
 
 // 書き出すファイルです。ドライブに置くデータファイルと同じ形なので、そのまま読み込み直せます。
-export function backupFile(data, todayKey) {
+export function backupFile(data, todayKey, now = new Date()) {
   return {
-    text: JSON.stringify({ app: APP_ID, ...data, exportedAt: new Date().toISOString() }, null, 2),
+    text: JSON.stringify({ app: APP_ID, ...data, exportedAt: now.toISOString() }, null, 2),
     fileName: `haha-note-data-${todayKey}.json`,
   };
 }

@@ -13,7 +13,7 @@ import { useToast, useToday } from "./hooks.js";
 import { IcGear, IcImport, IcShare } from "./icons.jsx";
 import { formatDay } from "./lib/date.js";
 import { exportedLabel } from "./lib/freshness.js";
-import { isEditorDevice } from "./lib/device.js";
+import { isDesktop, isEditorDevice } from "./lib/device.js";
 import { updateDiary } from "./lib/diary.js";
 import { COLLECTIONS } from "./lib/schema.js";
 import { backupFile, clearData, emptyData, loadData, parseBackup, removeItem, saveData, upsertItem } from "./lib/storage.js";
@@ -25,8 +25,12 @@ import MedsScreen from "./screens/MedsScreen.jsx";
 import YearScreen from "./screens/YearScreen.jsx";
 import { ReadOnlyContext } from "./readonly.js";
 
-// iPhone以外（Androidやパソコン）では、見るだけにします
-const READ_ONLY = !isEditorDevice(typeof navigator === "undefined" ? null : navigator);
+const NAV = typeof navigator === "undefined" ? null : navigator;
+// Android では見るだけにします（書きかえは iPhone とパソコンで行います）
+const READ_ONLY = !isEditorDevice(NAV);
+// パソコンで編集するときは、iPhone で書きかえた新しいデータを先に読み込んでもらうため、開いたときに案内を出します
+const DESKTOP = isDesktop(NAV);
+const ASK_ON_OPEN = READ_ONLY || DESKTOP;
 // 見るだけの端末で、これより長く別のアプリを使っていたら、戻ったときに新しいデータの案内を出します
 const ASK_AGAIN_MS = 10 * 60 * 1000;
 const HEADER_BTN =
@@ -46,11 +50,11 @@ export default function App() {
   // カレンダーで開いている日（日付キー）です
   const [openedDay, setOpenedDay] = useState(null);
   // 見るだけの端末で、開いたときに「新しいデータはありませんか？」と聞くかどうかです
-  const [askFresh, setAskFresh] = useState(READ_ONLY);
+  const [askFresh, setAskFresh] = useState(ASK_ON_OPEN);
 
   // 見るだけの端末で、しばらく別のアプリを使ってから戻ってきたときにも、もう一度聞きます
   useEffect(() => {
-    if (!READ_ONLY) return;
+    if (!ASK_ON_OPEN) return;
     let hiddenAt = null;
     const onChange = () => {
       if (document.visibilityState === "hidden") hiddenAt = Date.now();
@@ -120,27 +124,54 @@ export default function App() {
 
   /* ---------- バックアップ ---------- */
   const exportBackup = async () => {
-    const { text, fileName } = backupFile(data, today);
+    const now = new Date();
+    const { text, fileName } = backupFile(data, today, now);
     const file = new File([text], fileName, { type: "application/json" });
-    // iPhoneでは共有メニューから「ファイルに保存」やGoogleドライブを選べます
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    // 書き出せたら、この端末のデータにも書き出した日時を残します（開いたときの案内に使います）
+    const done = () => setData((d) => ({ ...d, exportedAt: now.toISOString() }));
+
+    if (DESKTOP) {
+      // パソコンの Chrome・Edge では、保存先のフォルダを選べます（Googleドライブのパソコン版のフォルダも選べます）
+      if (window.showSaveFilePicker) {
+        try {
+          const handle = await window.showSaveFilePicker({
+            suggestedName: fileName,
+            types: [{ description: "母のノートのデータファイル", accept: { "application/json": [".json"] } }],
+          });
+          const w = await handle.createWritable();
+          await w.write(text);
+          await w.close();
+          done();
+          notify("データファイルを保存しました。");
+          return;
+        } catch (e) {
+          if (e && e.name === "AbortError") return;
+        }
+      }
+    } else if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      // iPhone では共有メニューから「ドライブ」や「ファイルに保存」を選べます
       try {
         // 題名を付けるとドライブに別のテキストファイルができてしまうため、ファイルだけを渡します
         await navigator.share({ files: [file] });
+        done();
         return;
       } catch (e) {
         if (e && e.name === "AbortError") return;
       }
     }
+    // それ以外（Mac の Safari など）は「ダウンロード」フォルダに保存します
     const url = URL.createObjectURL(file);
     const a = document.createElement("a");
     a.href = url;
     a.download = fileName;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    done();
+    notify("データファイルを「ダウンロード」フォルダに保存しました。");
   };
 
-  const importBackup = (file) => {
+  // fromPrompt は、開いたときの案内から読み込んだときです（自分で選んだので確認を省きます）
+  const importBackup = (file, fromPrompt = false) => {
     const reader = new FileReader();
     reader.onload = () => {
       const parsed = parseBackup(String(reader.result));
@@ -149,7 +180,7 @@ export default function App() {
         return;
       }
       // 最初の画面から読み込むときと、見るだけの端末では、消える内容が無いので確認しません
-      if (!data || READ_ONLY) {
+      if (!data || READ_ONLY || fromPrompt) {
         setData(parsed);
         setAskFresh(false);
         setShowSettings(false);
@@ -182,7 +213,7 @@ export default function App() {
     setConfirm({
       title: "この端末のデータを消しますか？",
       message: READ_ONLY
-        ? "この端末に読み込んだ内容を消して、最初の画面に戻ります。iPhoneやドライブにあるデータは消えません。"
+        ? "この端末に読み込んだ内容を消して、最初の画面に戻ります。iPhoneやパソコン、ドライブにあるデータは消えません。"
         : "この端末に保存した内容をすべて消して、最初の画面に戻ります。元に戻せないため、先に「データを書き出す」でドライブに保存してください。",
       okLabel: "消す",
       onOk: () => {
@@ -216,7 +247,7 @@ export default function App() {
             <h1 className="text-2xl font-extrabold text-gray-900">{current.title}</h1>
           </div>
           <div className="flex items-center gap-1.5 -mr-2">
-            {/* 保存（iPhoneだけ）と読み込みを、いつでも押せるように上に置きます */}
+            {/* 保存（編集できる端末だけ）と読み込みを、いつでも押せるように上に置きます */}
             {!READ_ONLY && (
               <button onClick={exportBackup} className={HEADER_BTN} aria-label="データを保存する">
                 <IcShare size={20} />
@@ -279,7 +310,15 @@ export default function App() {
             onCancel={() => setConfirm(null)}
           />
         )}
-        {askFresh && <FreshnessDialog exportedAt={data.exportedAt} today={today} onImportFile={importBackup} onClose={() => setAskFresh(false)} />}
+        {askFresh && (
+          <FreshnessDialog
+            exportedAt={data.exportedAt}
+            today={today}
+            editor={!READ_ONLY}
+            onImportFile={(f) => importBackup(f, true)}
+            onClose={() => setAskFresh(false)}
+          />
+        )}
         <Toast toast={toast} />
       </div>
     </ReadOnlyContext.Provider>
@@ -292,7 +331,7 @@ function ViewerBanner({ data, today, onOpenSettings }) {
   const whenText = label ? `${label}に書き出したデータを表示しています。` : "";
   return (
     <button onClick={onOpenSettings} className="w-full text-left mb-5 px-4 py-3 rounded-2xl bg-amber-50 border border-amber-200 active:bg-amber-100">
-      <p className="text-sm font-extrabold text-amber-800">見るだけの画面です（編集はiPhoneで行います）</p>
+      <p className="text-sm font-extrabold text-amber-800">見るだけの画面です（編集はiPhoneとパソコンで行います）</p>
       <p className="text-xs text-amber-700 font-medium leading-relaxed mt-1">
         {whenText}
         新しい内容を見るときは、ここを押して、ドライブの「母のノート（家族共有）」フォルダにある日付がいちばん新しいデータファイルを読み込んでください。

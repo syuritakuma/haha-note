@@ -5,7 +5,7 @@ import { addDays, daysBetween, formatDay, leadingBlanksMon, relativeLabel } from
 import { assetSummary, estimateInheritanceTax, taxOnShare } from "../src/lib/money.js";
 import { annualInYear, doneKey, eventsInRange, medRunOut, nextVisit, occurrenceDate, parseMonths, upcoming } from "../src/lib/plan.js";
 import { diaryOn, medDone, monthStats, updateDiary } from "../src/lib/diary.js";
-import { isEditorDevice } from "../src/lib/device.js";
+import { isDesktop, isEditorDevice } from "../src/lib/device.js";
 import { exportedLabel } from "../src/lib/freshness.js";
 import { COLLECTIONS } from "../src/lib/schema.js";
 import { backupFile, emptyData, normalize, parseBackup, removeItem, upsertItem } from "../src/lib/storage.js";
@@ -205,18 +205,20 @@ test("カレンダーは月曜始まり：月の1日の前に空けるマスの�
   assert.equal(leadingBlanksMon(new Date(2026, 10, 1)), 6, "2026年11月1日は日曜");
 });
 
-test("編集できるのはiPhoneとiPadだけ", () => {
+test("編集できるのはiPhone・iPadとパソコンで、Androidは見るだけ", () => {
   const iphone = { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1", maxTouchPoints: 5 };
   const ipad = { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15", maxTouchPoints: 5 };
   const mac = { userAgent: ipad.userAgent, maxTouchPoints: 0 };
-  const android = { userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36", maxTouchPoints: 5 };
+  const macChrome = { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/130.0 Safari/537.36", maxTouchPoints: 0 };
   const windows = { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36", maxTouchPoints: 0 };
-  assert.equal(isEditorDevice(iphone), true);
-  assert.equal(isEditorDevice(ipad), true);
-  assert.equal(isEditorDevice(mac), false);
-  assert.equal(isEditorDevice(android), false);
-  assert.equal(isEditorDevice(windows), false);
-  assert.equal(isEditorDevice(null), false);
+  const chromebook = { userAgent: "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 Chrome/130.0 Safari/537.36", maxTouchPoints: 0 };
+  const android = { userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36", maxTouchPoints: 5 };
+  const androidTablet = { userAgent: "Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 Chrome/130.0 Safari/537.36", maxTouchPoints: 5 };
+  for (const nav of [iphone, ipad, mac, macChrome, windows, chromebook]) assert.equal(isEditorDevice(nav), true, nav.userAgent);
+  for (const nav of [android, androidTablet, null]) assert.equal(isEditorDevice(nav), false);
+  // パソコンかどうか（開いたときに新しいデータの案内を出すかどうか）
+  for (const nav of [mac, macChrome, windows, chromebook]) assert.equal(isDesktop(nav), true, nav.userAgent);
+  for (const nav of [iphone, ipad, android, androidTablet, null]) assert.equal(isDesktop(nav), false);
 });
 
 test("書き出した日時が残り、書き出すたびに新しくなる", () => {
