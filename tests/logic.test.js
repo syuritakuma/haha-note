@@ -271,6 +271,7 @@ test("Googleカレンダーに追加：年間の予定は次の日から毎年�
   assert.equal(url.searchParams.get("action"), "TEMPLATE");
   assert.equal(url.searchParams.get("text"), "母：固定資産税");
   assert.equal(url.searchParams.get("dates"), "20261231/20270101");
+  assert.equal(url.searchParams.get("details"), "（母のノートから追加）");
 });
 
 test("Googleカレンダーに追加：お薬はなくなる日、やることは期限の日", () => {

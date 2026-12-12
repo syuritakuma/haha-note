@@ -8,6 +8,8 @@ import { medRunOut, occurrenceDate, parseMonths } from "./plan.js";
 const BASE = "https://calendar.google.com/calendar/render?action=TEMPLATE";
 // 題名の頭に付けます。カレンダーで母の予定と見分けるためです
 const PREFIX = "母：";
+// 説明の最後に付ける目印です。カレンダーからアプリへ取り込むとき、この目印がある予定は取り込みません
+export const MARK = "（母のノートから追加）";
 
 const compact = (key) => key.replace(/-/g, "");
 const allDay = (key) => `${compact(key)}/${compact(addDays(key, 1))}`;
@@ -114,7 +116,8 @@ export function calendarLink(collection, item, opts) {
   const ev = calendarEvent(collection, item, opts);
   if (!ev) return null;
   const q = new URLSearchParams({ text: ev.title, dates: ev.dates, ctz: "Asia/Tokyo" });
-  if (ev.details) q.set("details", ev.details);
+  // 定期の取り込みで、アプリにもう一度入らないように目印を付けます
+  q.set("details", lines(ev.details, MARK));
   if (ev.location) q.set("location", ev.location);
   if (ev.recur) q.set("recur", ev.recur);
   return `${BASE}&${q.toString()}`;
