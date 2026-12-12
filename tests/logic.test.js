@@ -289,3 +289,61 @@ test("Googleカレンダーから取り込んだ予定は見分けられる", ()
   assert.equal(fromCalendar({ id: "vis1", note: "再診です。（Googleカレンダー「Home」より）" }), true);
   assert.equal(fromCalendar({ id: "vis1", note: "再診です。" }), false);
 });
+
+test("Googleカレンダーから取り込む：「母：」の予定だけを、通院とやることに分けて入れる", async () => {
+  const { mergeCalendar, eventToItem, findHospital, isScriptUrl } = await import("../src/lib/gcalImport.js");
+  const hospitals = [
+    { id: "h1", name: "テストクリニック" },
+    { id: "h2", name: "さくら眼科" },
+  ];
+  const base = { ...emptyData(), hospitals, visits: [], todos: [] };
+  const today = "2026-12-12";
+  const events = [
+    { id: "aaa@google.com", title: "母：通院 テストクリニック 再診", allDay: false, start: "2027-01-20T10:00", description: "保険証を持っていく<br>お薬手帳も" },
+    { id: "bbb@google.com", title: "母:さくら 目の検査", allDay: true, start: "2027-02-03" },
+    { id: "ccc@google.com", title: "母：保険料を払う", allDay: true, start: "2026-12-25", description: "" },
+    { id: "ddd@google.com", title: "本人の歯医者", allDay: false, start: "2026-12-20T15:00" },
+    { id: "eee@google.com", title: "母：通院（テストクリニック）", allDay: true, start: "2027-03-01", description: "（母のノートから追加）" },
+    { id: "rrr@google.com", recurring: true, title: "母：ゴミの日の確認", allDay: true, start: "2026-12-15" },
+  ];
+  const r = mergeCalendar(base, events, today);
+  assert.equal(r.added.length, 4);
+  const v1 = r.data.visits.find((v) => v.id === "cal_aaa");
+  assert.equal(v1.hospitalId, "h1");
+  assert.equal(v1.time, "10:00");
+  assert.equal(v1.title, "再診");
+  assert.equal(v1.status, "予定");
+  assert.match(v1.note, /保険証を持っていく\nお薬手帳も/);
+  assert.match(v1.note, /Googleカレンダー/);
+  assert.equal(r.data.visits.find((v) => v.id === "cal_bbb").hospitalId, "h2");
+  const t = r.data.todos.find((x) => x.id === "cal_ccc");
+  assert.equal(t.title, "保険料を払う");
+  assert.equal(t.due, "2026-12-25");
+  assert.ok(r.data.todos.find((x) => x.id === "cal_rrr_20261215"));
+  assert.equal(r.data.visits.some((v) => v.id === "cal_eee"), false);
+  assert.equal(eventToItem(events[3], hospitals, today), null);
+
+  // もう一度取り込んでも増えず、カレンダーで日時を変えたら直る（メモと済みはそのまま）
+  const again = mergeCalendar(r.data, events, today);
+  assert.equal(again.added.length + again.updated.length, 0);
+  const edited = { ...r.data, todos: r.data.todos.map((x) => (x.id === "cal_ccc" ? { ...x, done: true, note: "払った" } : x)) };
+  const moved = mergeCalendar(edited, [{ ...events[0], start: "2027-01-21T09:30" }, { ...events[2], start: "2026-12-26" }], today);
+  assert.equal(moved.updated.length, 2);
+  const v2 = moved.data.visits.find((v) => v.id === "cal_aaa");
+  assert.equal(v2.date, "2027-01-21");
+  assert.equal(v2.time, "09:30");
+  const t2 = moved.data.todos.find((x) => x.id === "cal_ccc");
+  assert.equal(t2.due, "2026-12-26");
+  assert.equal(t2.done, true);
+  assert.equal(t2.note, "払った");
+
+  // 同じ日に同じ病院の通院がすでにあれば足さない
+  const withVisit = { ...base, visits: [{ id: "vis1", date: "2027-01-20", hospitalId: "h1", status: "予定", title: "再診" }] };
+  assert.equal(mergeCalendar(withVisit, [events[0]], today).added.length, 0);
+
+  assert.equal(findHospital("よざ 定期", [{ id: "x", name: "よざクリニック" }]).id, "x");
+  const short = eventToItem({ id: "s1", title: "母：よざ 定期", allDay: true, start: "2027-01-05" }, [{ id: "x", name: "よざクリニック" }], today);
+  assert.equal(short.item.title, "定期");
+  assert.equal(isScriptUrl("https://script.google.com/macros/s/AKfy-abc_123/exec"), true);
+  assert.equal(isScriptUrl("https://example.com/exec"), false);
+});

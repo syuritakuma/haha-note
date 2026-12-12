@@ -15,6 +15,7 @@ import { formatDay } from "./lib/date.js";
 import { exportedLabel } from "./lib/freshness.js";
 import { isDesktop, isEditorDevice } from "./lib/device.js";
 import { updateDiary } from "./lib/diary.js";
+import { isScriptUrl, mergeCalendar } from "./lib/gcalImport.js";
 import { COLLECTIONS } from "./lib/schema.js";
 import { backupFile, clearData, emptyData, loadData, parseBackup, removeItem, saveData, upsertItem } from "./lib/storage.js";
 import AssetsScreen from "./screens/AssetsScreen.jsx";
@@ -171,6 +172,36 @@ export default function App() {
   };
 
   // fromPrompt は、開いたときの案内から読み込んだときです（自分で選んだので確認を省きます）
+  /* Google カレンダーから「母：」の予定を取り込みます（Apps Script から受け取ります） */
+  const importCalendar = async (url) => {
+    if (!isScriptUrl(url)) {
+      notify("取り込み用のアドレスが正しくないようです。Apps Script の「ウェブアプリのURL」を貼り付けてください。");
+      return;
+    }
+    let body;
+    try {
+      const res = await fetch(url.trim(), { cache: "no-store" });
+      body = await res.json();
+    } catch {
+      notify("カレンダーを読めませんでした。電波の状態と、Apps Script の公開の設定を確かめてください。");
+      return;
+    }
+    if (!body || body.app !== "haha-note-calendar" || !Array.isArray(body.events)) {
+      notify(body && body.error ? body.error : "カレンダーを読めませんでした。Apps Script の中身を確かめてください。");
+      return;
+    }
+    const result = mergeCalendar(data, body.events, today);
+    if (!result.added.length && !result.updated.length) {
+      notify(`カレンダーの「母：」の予定${body.events.length}件は、すべてアプリに入っています。`);
+      return;
+    }
+    setData(result.data);
+    const parts = [];
+    if (result.added.length) parts.push(`${result.added.length}件を追加し`);
+    if (result.updated.length) parts.push(`${result.updated.length}件の日時や題名を直し`);
+    notify(`カレンダーから${parts.join("、")}ました。家族に見せるには「保存」でドライブに保存してください。`);
+  };
+
   const importBackup = (file, fromPrompt = false) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -297,6 +328,7 @@ export default function App() {
             data={data}
             onExport={READ_ONLY ? null : exportBackup}
             onImportFile={importBackup}
+            onImportCalendar={READ_ONLY ? null : importCalendar}
             onReset={resetData}
             onClose={() => setShowSettings(false)}
           />

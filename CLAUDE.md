@@ -16,3 +16,5 @@
 ## アプリの作り
 
 React 18 と Tailwind を esbuild でまとめた PWA です。`npm test` でテスト、`npm run build` で `dist/` を作ります。`main` に push すると GitHub Pages に公開されます。編集できるのは iPhone（と iPad）とパソコン（Windows・Mac）で、Android は見るだけの画面になります（`src/lib/device.js`）。
+
+Googleカレンダーとのやりとりは2つあります。アプリから予定を追加するボタンは `src/lib/gcal.js`、題名が「母：」の予定をアプリへ取り込む処理は `src/lib/gcalImport.js` と `apps-script/haha-note-calendar.gs`（ユーザーのアカウントで動く Apps Script）です。Apps Script のアドレスは端末の中だけに保存し、リポジトリやデータファイルには入れません。

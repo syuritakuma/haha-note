@@ -44,6 +44,8 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
+  // ほかのサイトへの問い合わせ（Googleカレンダーの取り込みなど）は、保存せずにそのまま通します
+  if (new URL(req.url).origin !== self.location.origin) return;
 
   // 画面そのものの読み込みは、まずネットを試し、だめならキャッシュを使います
   if (req.mode === "navigate") {

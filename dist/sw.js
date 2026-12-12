@@ -2,9 +2,9 @@
    一度開いたファイルを端末に保存しておくことで、
    電波が届かない場所でもアプリを起動できるようにします。 */
 
-// 64e38ba643 は、ビルドのときに版番号へ置き換わります。
+// 12d5d97479 は、ビルドのときに版番号へ置き換わります。
 // 版番号が変わるとこのファイルの中身も変わるため、ブラウザが新しい版に入れ替えてくれます。
-const VERSION = "64e38ba643";
+const VERSION = "12d5d97479";
 const CACHE = "haha-note-" + VERSION;
 
 // 自分のサイト内のファイルは、インストール時にまとめて保存しておきます
@@ -44,6 +44,8 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
+  // ほかのサイトへの問い合わせ（Googleカレンダーの取り込みなど）は、保存せずにそのまま通します
+  if (new URL(req.url).origin !== self.location.origin) return;
 
   // 画面そのものの読み込みは、まずネットを試し、だめならキャッシュを使います
   if (req.mode === "navigate") {

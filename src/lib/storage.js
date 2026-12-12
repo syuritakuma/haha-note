@@ -91,3 +91,22 @@ export const upsertItem = (data, collection, item) => {
 };
 
 export const removeItem = (data, collection, id) => ({ ...data, [collection]: data[collection].filter((x) => x.id !== id) });
+
+/* Googleカレンダー取り込み用の Apps Script のアドレスです。
+   データファイルには入れず、この端末だけに覚えておきます（家族に渡るファイルに入れないためです）。 */
+const GCAL_URL_KEY = "haha_note_gcal_url";
+export function loadCalendarUrl() {
+  try {
+    return localStorage.getItem(GCAL_URL_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+export function saveCalendarUrl(url) {
+  try {
+    if (url) localStorage.setItem(GCAL_URL_KEY, url);
+    else localStorage.removeItem(GCAL_URL_KEY);
+  } catch {
+    /* 保存できなくても、そのまま使えます */
+  }
+}
