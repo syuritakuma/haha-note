@@ -347,3 +347,17 @@ test("Googleカレンダーから取り込む：「母：」の予定だけを�
   assert.equal(isScriptUrl("https://script.google.com/macros/s/AKfy-abc_123/exec"), true);
   assert.equal(isScriptUrl("https://example.com/exec"), false);
 });
+
+test("写真：記録が使っている写真を集め、写真のファイルに書き出して読み戻せる", async () => {
+  const { referencedPhotoIds, photosFile, parsePhotosFile } = await import("../src/lib/photos.js");
+  const data = { ...emptyData(), visits: [{ id: "v1", date: "2027-01-01", photos: ["ph1", "ph2"] }], diary: [{ id: "d1", date: "2026-12-01", photos: ["ph2", "ph3"] }] };
+  assert.deepEqual(referencedPhotoIds(data).sort(), ["ph1", "ph2", "ph3"]);
+  const f = photosFile({ ph1: "data:image/jpeg;base64,AAAA" }, "2026-12-15", new Date("2026-12-15T00:00:00Z"));
+  assert.equal(f.fileName, "haha-note-photos-2026-12-15.json");
+  assert.deepEqual(parsePhotosFile(f.text), { ph1: "data:image/jpeg;base64,AAAA" });
+  // データファイルや、画像でない中身は写真として読まない
+  assert.equal(parsePhotosFile(backupFile(data, "2026-12-15").text), null);
+  assert.deepEqual(parsePhotosFile(JSON.stringify({ app: "haha-note-photos", photos: { x: "javascript:alert(1)" } })), {});
+  // データファイルの読み込みで、記録の写真の一覧は残る
+  assert.deepEqual(parseBackup(backupFile(data, "2026-12-15").text).visits[0].photos, ["ph1", "ph2"]);
+});

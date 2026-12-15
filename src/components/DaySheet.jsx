@@ -61,13 +61,14 @@ export default function DaySheet({ data, date, today, onChange, onEdit, onAdd, o
       <h3 className="text-sm font-extrabold text-gray-700 mb-2">血圧・体重・メモ</h3>
       <button
         onClick={() => onEdit("diary", diaryOn(data, date) || { date })}
-        disabled={readOnly && !(extra || rec.memo)}
+        disabled={readOnly && !(extra || rec.memo || (rec.photos || []).length)}
         className={CARD + " w-full text-left p-4 mb-6 active:bg-gray-50"}
       >
-        {extra || rec.memo ? (
+        {extra || rec.memo || (rec.photos || []).length ? (
           <>
             {extra && <p className="font-bold text-gray-900">{extra}</p>}
             {rec.memo && <p className="text-sm text-gray-600 mt-1 whitespace-pre-line leading-relaxed">{rec.memo}</p>}
+            {(rec.photos || []).length > 0 && <p className="text-sm text-gray-600 mt-1">写真 {rec.photos.length}枚</p>}
             <p className="text-xs font-bold text-teal-700 mt-2">{readOnly ? "押してくわしく見る" : "押して直す"}</p>
           </>
         ) : (

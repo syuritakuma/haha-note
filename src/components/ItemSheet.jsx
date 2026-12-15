@@ -3,7 +3,9 @@ import { IcCalendar, IcTrash } from "../icons.jsx";
 import { CALENDAR_COLLECTIONS, calendarLink, fromCalendar } from "../lib/gcal.js";
 import { COLLECTIONS } from "../lib/schema.js";
 import { BTN_CANCEL, BTN_PRIMARY, INPUT_CLS, LABEL_CLS } from "../ui.js";
+import { imagesFromClipboard, newPhotoId, putPhotos, shrinkImage } from "../lib/photos.js";
 import Modal from "./Modal.jsx";
+import PhotoField from "./PhotoField.jsx";
 
 /* どの一覧でも使える、追加・編集の画面です。
    lib/schema.js に書いた項目の表を見て、入力欄を自動で並べます。
@@ -19,6 +21,36 @@ export default function ItemSheet({ collection, item, hospitals, today, onSave, 
     return init;
   });
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const photoIds = Array.isArray(form.photos) ? form.photos : [];
+
+  // 撮った写真・選んだ写真・貼り付けた写真を縮めて写真置き場に入れ、この記録に付けます
+  const addPhotos = async (files) => {
+    const images = files.filter((f) => !f.type || f.type.startsWith("image/"));
+    if (!images.length) return;
+    setBusy(true);
+    setError("");
+    try {
+      const added = {};
+      for (const f of images) added[newPhotoId()] = await shrinkImage(f);
+      await putPhotos(added);
+      setForm((cur) => ({ ...cur, photos: [...(Array.isArray(cur.photos) ? cur.photos : []), ...Object.keys(added)] }));
+    } catch {
+      setError("写真を取り込めませんでした。別の写真で試してください。");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const removePhoto = (id) => setForm((cur) => ({ ...cur, photos: (cur.photos || []).filter((x) => x !== id) }));
+
+  // メモ欄などに写真を貼り付けたときは、文字の代わりに写真として付けます
+  const onPaste = (e) => {
+    if (viewOnly) return;
+    const images = imagesFromClipboard(e);
+    if (!images.length) return;
+    e.preventDefault();
+    addPhotos(images);
+  };
 
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -42,12 +74,13 @@ export default function ItemSheet({ collection, item, hospitals, today, onSave, 
 
   return (
     <Modal title={viewOnly ? def.title : `${def.title}を${isNew ? "追加" : "編集"}`} onClose={onClose}>
-      <form onSubmit={submit} className="space-y-5">
+      <form onSubmit={submit} onPaste={onPaste} className="space-y-5">
         <fieldset disabled={viewOnly} className="space-y-5">
           {def.fields.map((f) => (
             <Field key={f.key} field={f} value={form[f.key]} onChange={(v) => set(f.key, v)} hospitals={hospitals} />
           ))}
         </fieldset>
+        <PhotoField ids={photoIds} onAdd={viewOnly ? null : addPhotos} onRemove={viewOnly ? null : removePhoto} busy={busy} />
         {error && <p className="text-sm font-bold text-red-600">{error}</p>}
         {viewOnly ? (
           <button type="button" onClick={onClose} className={BTN_PRIMARY + " w-full"}>
@@ -58,7 +91,7 @@ export default function ItemSheet({ collection, item, hospitals, today, onSave, 
             <button type="button" onClick={onClose} className={BTN_CANCEL}>
               やめる
             </button>
-            <button type="submit" className={BTN_PRIMARY}>
+            <button type="submit" disabled={busy} className={BTN_PRIMARY + " disabled:opacity-50"}>
               {isNew ? "追加する" : "保存する"}
             </button>
           </div>

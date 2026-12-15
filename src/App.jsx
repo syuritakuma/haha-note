@@ -1,6 +1,6 @@
 /* 母のノートの本体です。
    データをここで持ち、各タブの画面と、下から出てくる入力画面に渡します。 */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import BottomNav, { TABS } from "./components/BottomNav.jsx";
 import ConfirmDialog from "./components/ConfirmDialog.jsx";
 import DaySheet from "./components/DaySheet.jsx";
@@ -16,6 +16,7 @@ import { exportedLabel } from "./lib/freshness.js";
 import { isDesktop, isEditorDevice } from "./lib/device.js";
 import { updateDiary } from "./lib/diary.js";
 import { isScriptUrl, mergeCalendar } from "./lib/gcalImport.js";
+import { clearPhotos, getPhotos, parsePhotosFile, photosFile, putPhotos, referencedPhotoIds } from "./lib/photos.js";
 import { COLLECTIONS } from "./lib/schema.js";
 import { backupFile, clearData, emptyData, loadData, parseBackup, removeItem, saveData, upsertItem } from "./lib/storage.js";
 import AssetsScreen from "./screens/AssetsScreen.jsx";
@@ -124,17 +125,47 @@ export default function App() {
   };
 
   /* ---------- バックアップ ---------- */
+  // 書き出しに使う写真を、先に読み出しておきます（iPhone の共有メニューは、ボタンを押してすぐに開く必要があるためです）
+  const photoCache = useRef({});
+  const [photosVersion, setPhotosVersion] = useState(0);
+  const photoKey = data ? referencedPhotoIds(data).join(",") : "";
+  useEffect(() => {
+    let alive = true;
+    getPhotos(photoKey ? photoKey.split(",") : []).then((m) => {
+      if (alive) photoCache.current = m;
+    });
+    return () => {
+      alive = false;
+    };
+  }, [photoKey, photosVersion]);
+
   const exportBackup = async () => {
     const now = new Date();
     const { text, fileName } = backupFile(data, today, now);
-    const file = new File([text], fileName, { type: "application/json" });
+    const outs = [{ text, fileName }];
+    // 写真があるときは、写真のファイルも一緒に書き出します
+    const photos = photoCache.current;
+    if (Object.keys(photos).length) outs.push(photosFile(photos, today, now));
+    const files = outs.map((o) => new File([o.text], o.fileName, { type: "application/json" }));
+    const what = files.length > 1 ? "データファイルと写真のファイル" : "データファイル";
     // 書き出せたら、この端末のデータにも書き出した日時を残します（開いたときの案内に使います）
     const done = () => setData((d) => ({ ...d, exportedAt: now.toISOString() }));
 
     if (DESKTOP) {
       // パソコンの Chrome・Edge では、保存先のフォルダを選べます（Googleドライブのパソコン版のフォルダも選べます）
-      if (window.showSaveFilePicker) {
-        try {
+      try {
+        if (outs.length > 1 && window.showDirectoryPicker) {
+          const dir = await window.showDirectoryPicker({ id: "haha-note", mode: "readwrite" });
+          for (const o of outs) {
+            const w = await (await dir.getFileHandle(o.fileName, { create: true })).createWritable();
+            await w.write(o.text);
+            await w.close();
+          }
+          done();
+          notify(`${what}を、選んだフォルダに保存しました。`);
+          return;
+        }
+        if (outs.length === 1 && window.showSaveFilePicker) {
           const handle = await window.showSaveFilePicker({
             suggestedName: fileName,
             types: [{ description: "母のノートのデータファイル", accept: { "application/json": [".json"] } }],
@@ -145,15 +176,15 @@ export default function App() {
           done();
           notify("データファイルを保存しました。");
           return;
-        } catch (e) {
-          if (e && e.name === "AbortError") return;
         }
+      } catch (e) {
+        if (e && e.name === "AbortError") return;
       }
-    } else if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    } else if (navigator.canShare && navigator.canShare({ files })) {
       // iPhone では共有メニューから「ドライブ」や「ファイルに保存」を選べます
       try {
         // 題名を付けるとドライブに別のテキストファイルができてしまうため、ファイルだけを渡します
-        await navigator.share({ files: [file] });
+        await navigator.share({ files });
         done();
         return;
       } catch (e) {
@@ -161,14 +192,18 @@ export default function App() {
       }
     }
     // それ以外（Mac の Safari など）は「ダウンロード」フォルダに保存します
-    const url = URL.createObjectURL(file);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = fileName;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    files.forEach((file, i) =>
+      setTimeout(() => {
+        const url = URL.createObjectURL(file);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = file.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }, i * 400),
+    );
     done();
-    notify("データファイルを「ダウンロード」フォルダに保存しました。");
+    notify(`${what}を「ダウンロード」フォルダに保存しました。`);
   };
 
   // fromPrompt は、開いたときの案内から読み込んだときです（自分で選んだので確認を省きます）
@@ -202,42 +237,63 @@ export default function App() {
     notify(`カレンダーから${parts.join("、")}ました。家族に見せるには「保存」でドライブに保存してください。`);
   };
 
-  const importBackup = (file, fromPrompt = false) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const parsed = parseBackup(String(reader.result));
-      if (!parsed) {
-        notify("このファイルは母のノートのデータファイルではないようです。");
-        return;
+  /* データファイルと写真のファイルを読み込みます。両方を一度に選ぶこともできます。
+     fromPrompt は、開いたときの案内から読み込んだときです（自分で選んだので確認を省きます） */
+  const importBackup = async (fileList, fromPrompt = false) => {
+    const files = [...(fileList && fileList.length !== undefined ? fileList : [fileList])].filter(Boolean);
+    const texts = await Promise.all(files.map((f) => f.text().catch(() => "")));
+    let parsed = null;
+    let photoCount = 0;
+    for (const text of texts) {
+      const photos = parsePhotosFile(text);
+      if (photos) {
+        try {
+          await putPhotos(photos);
+          photoCount += Object.keys(photos).length;
+        } catch {
+          notify("写真を端末に保存できませんでした。端末の空き容量を確かめてください。");
+        }
+        continue;
       }
-      // 最初の画面から読み込むときと、見るだけの端末では、消える内容が無いので確認しません
-      if (!data || READ_ONLY || fromPrompt) {
-        setData(parsed);
+      const d = parseBackup(text);
+      // データファイルを2つ以上選んだときは、新しく書き出したほうを使います
+      if (d && (!parsed || String(d.exportedAt || "") > String(parsed.exportedAt || ""))) parsed = d;
+    }
+    if (photoCount) setPhotosVersion((v) => v + 1);
+    const photoNote = photoCount ? `写真${photoCount}枚も読み込みました。` : "";
+    if (!parsed) {
+      if (photoCount) {
         setAskFresh(false);
+        notify(`写真${photoCount}枚を読み込みました。`);
+      } else notify("このファイルは母のノートのデータファイルではないようです。");
+      return;
+    }
+    // 最初の画面から読み込むときと、見るだけの端末では、消える内容が無いので確認しません
+    if (!data || READ_ONLY || fromPrompt) {
+      setData(parsed);
+      setAskFresh(false);
+      setShowSettings(false);
+      const label = exportedLabel(parsed.exportedAt, today);
+      notify((label ? `${label}に書き出したデータを読み込みました。` : "データを読み込みました。") + photoNote);
+      return;
+    }
+    setConfirm({
+      title: "データファイルを読み込みますか？",
+      message: "今入っているデータは、ファイルの内容に置き換わります。",
+      okLabel: "読み込む",
+      onOk: () => {
+        setData(parsed);
         setShowSettings(false);
-        const label = exportedLabel(parsed.exportedAt, today);
-        notify(label ? `${label}に書き出したデータを読み込みました。` : "データを読み込みました。");
-        return;
-      }
-      setConfirm({
-        title: "データファイルを読み込みますか？",
-        message: "今入っているデータは、ファイルの内容に置き換わります。",
-        okLabel: "読み込む",
-        onOk: () => {
-          setData(parsed);
-          setShowSettings(false);
-          notify("データを読み込みました。");
-        },
-      });
-    };
-    reader.readAsText(file);
+        notify("データを読み込みました。" + photoNote);
+      },
+    });
   };
 
   // 上の「読み込み」ボタンでファイルを選んだとき
   const pickFile = (e) => {
-    const file = e.target.files[0];
+    const files = [...e.target.files];
     e.target.value = "";
-    if (file) importBackup(file);
+    if (files.length) importBackup(files);
   };
 
   const resetData = () =>
@@ -249,6 +305,7 @@ export default function App() {
       okLabel: "消す",
       onOk: () => {
         clearData();
+        clearPhotos();
         setData(null);
         setShowSettings(false);
         setTab("home");
@@ -288,7 +345,7 @@ export default function App() {
             <label className={HEADER_BTN + " cursor-pointer"} aria-label="データを読み込む">
               <IcImport size={20} />
               <span className="text-[10px] font-bold mt-0.5">読み込み</span>
-              <input type="file" accept={READ_ONLY ? undefined : "application/json,.json"} onChange={pickFile} className="hidden" />
+              <input type="file" multiple accept={READ_ONLY ? undefined : "application/json,.json"} onChange={pickFile} className="hidden" />
             </label>
             <button onClick={() => setShowSettings(true)} className="p-2.5 text-gray-400 active:text-gray-700 rounded-full" aria-label="設定とバックアップ">
               <IcGear size={23} />

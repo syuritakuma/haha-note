@@ -8,9 +8,9 @@ import Modal from "./Modal.jsx";
 export default function SettingsSheet({ data, onExport, onImportFile, onImportCalendar, onReset, onClose }) {
   const readOnly = useReadOnly();
   const handleFile = (e) => {
-    const file = e.target.files[0];
+    const files = [...e.target.files];
     e.target.value = "";
-    if (file) onImportFile(file);
+    if (files.length) onImportFile(files);
   };
   const counts = [
     ["預金・株・不動産", data.accounts.length + data.deposits.length + data.securities.length + data.estates.length],
@@ -51,7 +51,7 @@ export default function SettingsSheet({ data, onExport, onImportFile, onImportCa
           }
         >
           <IcUpload size={19} /> データファイルを読み込む
-          <input type="file" accept={readOnly ? undefined : "application/json,.json"} onChange={handleFile} className="hidden" />
+          <input type="file" multiple accept={readOnly ? undefined : "application/json,.json"} onChange={handleFile} className="hidden" />
         </label>
       </div>
 

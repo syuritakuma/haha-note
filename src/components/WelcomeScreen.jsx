@@ -5,9 +5,9 @@ import { CARD } from "../ui.js";
    ドライブの「母のノート（家族共有）」フォルダにあるデータファイルを選んで読み込みます。 */
 export default function WelcomeScreen({ onImportFile, onStartEmpty, readOnly }) {
   const handleFile = (e) => {
-    const file = e.target.files[0];
+    const files = [...e.target.files];
     e.target.value = "";
-    if (file) onImportFile(file);
+    if (files.length) onImportFile(files);
   };
 
   return (
@@ -16,7 +16,7 @@ export default function WelcomeScreen({ onImportFile, onStartEmpty, readOnly }) 
         <img src="./icon-192.png" alt="" className="w-16 h-16 rounded-2xl mb-4" />
         <h1 className="text-2xl font-extrabold text-gray-900">母のノート</h1>
         <p className="text-sm text-gray-600 font-medium leading-relaxed mt-3">
-          はじめに、Googleドライブの「母のノート（家族共有）」フォルダにあるデータファイル（haha-note-data…json）を読み込んでください。ファイルがいくつかあるときは、名前の日付がいちばん新しいものを選びます。読み込むのはこの端末で1回だけで、そのあとは電波がなくても使えます。
+          はじめに、Googleドライブの「母のノート（家族共有）」フォルダにあるデータファイル（haha-note-data…json）を読み込んでください。ファイルがいくつかあるときは、名前の日付がいちばん新しいものを選びます。写真のファイル（haha-note-photos…json）もあるときは、2つ一緒に選んでください。読み込むのはこの端末で1回だけで、そのあとは電波がなくても使えます。
         </p>
         <p className="text-sm text-gray-600 font-medium leading-relaxed mt-3">読み込んだデータは、この端末の中だけに保存され、どこにも送られません。</p>
         {readOnly && (
@@ -27,7 +27,7 @@ export default function WelcomeScreen({ onImportFile, onStartEmpty, readOnly }) 
 
         <label className="mt-6 w-full bg-gray-900 active:bg-gray-700 text-white font-bold py-4 rounded-2xl shadow-lg flex items-center justify-center gap-2 cursor-pointer">
           <IcUpload size={19} /> データファイルを読み込む
-          <input type="file" accept={readOnly ? undefined : "application/json,.json"} onChange={handleFile} className="hidden" />
+          <input type="file" multiple accept={readOnly ? undefined : "application/json,.json"} onChange={handleFile} className="hidden" />
         </label>
 
         <div className="mt-6 bg-gray-50 rounded-2xl p-4 text-xs text-gray-500 leading-relaxed space-y-2">
